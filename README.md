@@ -13,6 +13,8 @@
 
 Look up compounds in [PubChem](https://pubchem.ncbi.nlm.nih.gov/) from Python: resolve a name, SMILES, InChIKey or CID, run similarity and substructure searches over the full database, and pull BioAssay, gene, protein and Tox21 data. Calls go live to PUG REST with rate-limit-aware retry and an expiring cache. No mirror, no download, no local database.
 
+## Quickstart
+
 ```python
 import scigantic_pubchem as pubchem
 
