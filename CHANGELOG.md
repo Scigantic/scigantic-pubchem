@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0
+
+- **The mirror functions and `chembl_context()` now need AWS credentials.**
+  `s3://scigantic-pubchem` and `s3://scigantic-chembl` became Requester Pays
+  buckets on 2026-12-29, after bulk anonymous downloads. Earlier versions can
+  no longer read them. Credentials are found the way the AWS CLI finds them;
+  without any, those calls raise the new `MissingCredentialsError`.
+- Live PUG REST calls and `bindingdb_measurements()` are unchanged.
+- The `bridge` extra needs duckdb 1.4 or newer; botocore is a new dependency.
+
 ## 0.10.2
 
 - README opens with what the package reads, adds a runnable example near the top and links the matching dataset pages. Project URLs and classifiers updated. No code changes.

@@ -21,6 +21,7 @@ from .bioassay import (
     download_assay_results,
     download_dose_response,
 )
+from .auth import MissingCredentialsError
 from .bridge import bindingdb_measurements, chembl_context, surechembl_ids, surechembl_patents
 from .cache import cache_dir, disable_cache, enable_cache, is_cache_enabled
 from .cache import clear as clear_cache
@@ -111,4 +112,5 @@ __all__ = [
     "parent",
     "substance_ids",
     "download_mirror",
+    "MissingCredentialsError",
 ]

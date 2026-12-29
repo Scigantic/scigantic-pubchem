@@ -176,7 +176,7 @@ pubchem.bindingdb_measurements(2244)
 # DataFrame of every BindingDB measurement recorded against this CID
 ```
 
-Both are on-demand DuckDB queries against the public [scigantic-chembl](https://github.com/Scigantic/scigantic-chembl) and [scigantic-bindingdb](https://github.com/Scigantic/scigantic-bindingdb) mirrors. `chembl_context` resolves the ChEMBL ID live (see above), then looks up its assay context; `bindingdb_measurements` filters BindingDB's own `pubchem_cid` column directly, since BindingDB already carries that mapping natively. Neither needs a precomputed bridge table, and neither goes stale the way a static one would. Needs `duckdb`:
+Both are on-demand DuckDB queries against the [scigantic-chembl](https://github.com/Scigantic/scigantic-chembl) and [scigantic-bindingdb](https://github.com/Scigantic/scigantic-bindingdb) mirrors. `chembl_context` resolves the ChEMBL ID live (see above), then looks up its assay context; `bindingdb_measurements` filters BindingDB's own `pubchem_cid` column directly, since BindingDB already carries that mapping natively. Neither needs a precomputed bridge table, and neither goes stale the way a static one would. Needs `duckdb`:
 
 ```console
 $ pip install "scigantic-pubchem[bridge]"
@@ -191,6 +191,12 @@ pubchem.surechembl_patents(2244, max_results=50)
 ```
 
 The patents a compound appears in come from [SureChEMBL](https://www.surechembl.org/) (EMBL-EBI, 31M compounds extracted from 45M patents) through [scigantic-surechembl](https://github.com/Scigantic/scigantic-surechembl), which maps the CID to SureChEMBL's ids via UniChem and takes the union of their patent lists. That package also has the patent text, the chemistry extracted from each document, Solr search and structure search; these two functions are the pointer from a CID into it. Same `bridge` extra.
+
+## AWS credentials
+
+`s3://scigantic-pubchem`, like the `s3://scigantic-chembl` bucket behind `chembl_context()`, is a [Requester Pays](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html) bucket: S3 refuses anonymous reads, and the account making a request pays for its data transfer. Reads from inside AWS us-east-1 have no transfer charge. From anywhere else it is AWS's standard internet rate, about $0.09 per GB.
+
+The mirror functions and `chembl_context()` use the credentials the AWS CLI does, so `aws configure`, `AWS_PROFILE`, the `AWS_ACCESS_KEY_ID` variables and IAM roles all work. Without any, those functions raise `MissingCredentialsError`; the live PUG REST calls and `bindingdb_measurements()` need no credentials. In a [Scigantic notebook](https://scigantic.com/archive/234788d8-cb37-5487-b5a0-b36808c141b0?utm_source=github&utm_medium=readme&utm_campaign=scigantic-pubchem) they are already set up.
 
 ## Local mirror
 

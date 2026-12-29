@@ -1,9 +1,13 @@
+import re
 import threading
+
+import pytest
 
 import scigantic_pubchem as pubchem
 import scigantic_pubchem.bridge as _bridge_module
 
 
+@pytest.mark.needs_aws
 def test_chembl_context_for_aspirin():
     ctx = pubchem.chembl_context(2244)
     assert ctx is not None
@@ -22,6 +26,7 @@ def test_bindingdb_measurements_returns_dataframe():
     assert "reactant_set_id" in df.columns
 
 
+@pytest.mark.needs_aws
 def test_base_connection_is_reused_not_rebuilt_per_call():
     _bridge_module._base_con = None  # force a fresh base connection
     pubchem.chembl_context(2244)
@@ -31,6 +36,7 @@ def test_base_connection_is_reused_not_rebuilt_per_call():
     assert _bridge_module._base_con is first  # same base connection, not rebuilt
 
 
+@pytest.mark.needs_aws
 def test_concurrent_calls_return_correct_distinct_results():
     # Guards against a real bug, not a hypothetical one: a single shared
     # DuckDB Connection is not safe for concurrent execute()/fetchone()
@@ -59,7 +65,22 @@ def test_concurrent_calls_return_correct_distinct_results():
     assert results == sequential
 
 
+def _skip_if_surechembl_is_down(exc):
+    # An outage at EBI says nothing about this package; any other error still fails.
+    if re.match(r"SureChEMBL 5\d\d ", str(exc)):
+        pytest.skip(f"SureChEMBL is down: {exc}")
+    raise exc
+
+
 def test_surechembl_patents_for_aspirin():
+    surechembl = pytest.importorskip("scigantic_surechembl")
+    try:
+        _check_surechembl_patents_for_aspirin()
+    except surechembl._client.SureChEMBLError as exc:
+        _skip_if_surechembl_is_down(exc)
+
+
+def _check_surechembl_patents_for_aspirin():
     ids = pubchem.surechembl_ids(2244)
     assert 1353 in ids
     hits = pubchem.surechembl_patents(2244, max_results=5)
