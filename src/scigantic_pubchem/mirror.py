@@ -21,20 +21,22 @@ reformat a bulk file and load it into DuckDB myself": here, the file is
 already a ready-made local parquet, no reformatting step.
 
 Needs duckdb for the live httpfs functions: `pip install "scigantic-pubchem[bridge]"`.
-download() only needs requests, already a base dependency.
+download() needs no extra. The bucket is Requester Pays, so everything in this
+module needs AWS credentials, see auth.py.
 """
 
 from __future__ import annotations
 
 import os
+from contextlib import closing
 from typing import TYPE_CHECKING, Any
 
+from .auth import MIRROR_BUCKET as _MIRROR_BUCKET
+from .auth import s3_client
 from .bridge import _get_connection
 
 if TYPE_CHECKING:
     import pandas as pd
-
-_MIRROR_BUCKET = "scigantic-pubchem"
 
 _TABLES = (
     "smiles",
@@ -147,28 +149,27 @@ def download(dest_dir: str, tables: "list[str] | None" = None) -> dict[str, str]
 
     Returns {table_name: local_path}.
     """
-    import requests
-
     want = tables if tables is not None else list(_TABLES)
     unknown = [t for t in want if t not in _TABLES]
     if unknown:
         raise ValueError(f"unknown mirror table(s) {unknown}; known tables: {', '.join(_TABLES)}")
 
+    client = s3_client()
     os.makedirs(dest_dir, exist_ok=True)
     out: dict[str, str] = {}
     for table in want:
-        url = f"https://{_MIRROR_BUCKET}.s3.amazonaws.com/parquet/{table}.parquet"
+        source = {
+            "Bucket": _MIRROR_BUCKET,
+            "Key": f"parquet/{table}.parquet",
+            "RequestPayer": "requester",
+        }
         local_path = os.path.join(dest_dir, f"{table}.parquet")
-        head = requests.head(url, timeout=30)
-        head.raise_for_status()
-        remote_size = int(head.headers["Content-Length"])
+        remote_size = int(client.head_object(**source)["ContentLength"])
         if os.path.exists(local_path) and os.path.getsize(local_path) == remote_size:
             out[table] = local_path
             continue
-        with requests.get(url, stream=True, timeout=300) as resp:
-            resp.raise_for_status()
-            with open(local_path, "wb") as fh:
-                for chunk in resp.iter_content(chunk_size=8 * 1024 * 1024):
-                    fh.write(chunk)
+        with closing(client.get_object(**source)["Body"]) as body, open(local_path, "wb") as fh:
+            while chunk := body.read(8 * 1024 * 1024):
+                fh.write(chunk)
         out[table] = local_path
     return out

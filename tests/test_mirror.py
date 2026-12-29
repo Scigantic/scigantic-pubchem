@@ -1,6 +1,10 @@
 import os
 
+import pytest
+
 import scigantic_pubchem as pubchem
+
+pytestmark = pytest.mark.needs_aws
 
 
 def test_identifiers_for_aspirin():
@@ -41,10 +45,10 @@ def test_substance_ids_returns_dataframe_with_link_type():
 
 
 def test_download_mirror_subset(tmp_path):
-    paths = pubchem.download_mirror(str(tmp_path), tables=["smiles"])
-    assert "smiles" in paths
-    assert os.path.exists(paths["smiles"])
-    assert os.path.getsize(paths["smiles"]) > 0
+    paths = pubchem.download_mirror(str(tmp_path), tables=["parent"])
+    assert "parent" in paths
+    assert os.path.exists(paths["parent"])
+    assert os.path.getsize(paths["parent"]) > 0
 
 
 def test_download_mirror_skips_already_present_file(tmp_path):

@@ -1,6 +1,6 @@
 """Cross-reference a PubChem compound into scigantic-chembl and
 scigantic-bindingdb. Both are live, on-demand DuckDB httpfs queries against
-those public mirrors, not a precomputed table shipped with this package.
+those mirrors, not a precomputed table shipped with this package.
 
 Needs duckdb: `pip install "scigantic-pubchem[bridge]"`. Everything else in
 this package works without it.
@@ -11,20 +11,22 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING, Any
 
+from .auth import CHEMBL_BUCKET as _CHEMBL_BUCKET
+from .auth import secret_sql
 from .xrefs import chembl_id as _chembl_id
 
 if TYPE_CHECKING:
     import duckdb
     import pandas as pd
 
-_CHEMBL_BUCKET = "scigantic-chembl"
 _BINDINGDB_BUCKET = "scigantic-bindingdb"
 
 _base_con: "duckdb.DuckDBPyConnection | None" = None
 _base_con_lock = threading.Lock()
+_registered_secret: str | None = None
 
 
-def _get_connection() -> "duckdb.DuckDBPyConnection":
+def _get_connection(signed: bool = True) -> "duckdb.DuckDBPyConnection":
     """A fresh cursor on a lazily-created, shared base connection.
 
     The old behavior opened a brand new duckdb.connect() on every call,
@@ -46,8 +48,13 @@ def _get_connection() -> "duckdb.DuckDBPyConnection":
     process, while every call here still gets its own safe cursor, the
     same safety a caller looping this from a thread pool (the way
     xrefs_many()/resolve_many() already do internally) needs.
+
+    signed=False skips the AWS credentials, for a query that only touches
+    buckets open to anonymous reads.
     """
-    global _base_con
+    global _base_con, _registered_secret
+    # Resolved first, so a missing credential raises before any setup work.
+    secret = secret_sql() if signed else None
     if _base_con is None:
         with _base_con_lock:
             if _base_con is None:
@@ -70,10 +77,20 @@ def _get_connection() -> "duckdb.DuckDBPyConnection":
                 con.execute("INSTALL httpfs")
                 con.execute("LOAD httpfs")
                 con.execute("SET s3_region='us-east-1'")
+                # The default for buckets that allow anonymous reads
+                # (scigantic-bindingdb); secret_sql()'s is scoped to the others.
                 con.execute(
                     "CREATE OR REPLACE SECRET anon (TYPE s3, PROVIDER config, KEY_ID '', SECRET '')"
                 )
                 _base_con = con
+                _registered_secret = None
+    if secret is not None:
+        # Temporary credentials rotate during a long session; re-register only
+        # when they have.
+        with _base_con_lock:
+            if secret != _registered_secret:
+                _base_con.cursor().execute(secret)
+                _registered_secret = secret
     return _base_con.cursor()
 
 
@@ -114,7 +131,7 @@ def bindingdb_measurements(
     so this is a live filter against it, not a precomputed join, and it
     reflects the mirror as it stands with no separate build step.
     """
-    con = _get_connection()
+    con = _get_connection(signed=False)
     path = f"s3://{_BINDINGDB_BUCKET}/{bindingdb_release}/parquet/measurements.parquet"
     return con.execute(
         f"SELECT reactant_set_id, ligand_smiles, ki_nm_value, ic50_nm_value, "

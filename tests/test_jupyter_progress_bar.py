@@ -37,7 +37,7 @@ def test_connection_survives_jupyter_progress_bar_refusal(monkeypatch: pytest.Mo
     real_connect = duckdb.connect
     monkeypatch.setattr(duckdb, "connect", lambda *a, **k: _JupyterLikeConnection(real_connect(*a, **k)))
     bridge._base_con = None  # force a fresh base connection through the patched connect
-    con = bridge._get_connection()
+    con = bridge._get_connection(signed=False)
     try:
         assert con.execute("SELECT 1").fetchone() == (1,)
     finally:
